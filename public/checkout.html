@@ -152,7 +152,7 @@
         return;
       }
       usuarioActual = await obtenerUsuario(user.uid);
-      carrito = JSON.parse(localStorage.getItem("carrito_agromarket")) || [];
+      carrito = JSON.parse(localStorage.getItem("carrito")) || [];
 
       if (carrito.length === 0) {
         alert("Tu carrito está vacío.");
@@ -215,7 +215,6 @@
       document.getElementById("resumen-total").textContent = `$${(subtotal + tarifa).toFixed(2)}`;
     }
 
-    // Comprime la captura a JPEG ligero (<150 KB) para guardarla directo en Firestore sin plan Blaze
     function comprimirComprobanteBase64(archivo) {
       return new Promise((resolve, reject) => {
         const lector = new FileReader();
@@ -278,22 +277,28 @@
           comprobanteUrl = await comprimirComprobanteBase64(inputArchivo.files[0]);
         }
 
-        // Ejecutar Patrón Strategy de Pago
         const subtotal = carrito.reduce((acc, i) => acc + (i.precio * i.cantidad), 0);
         const total = subtotal + datosEntrega.tarifaEnvio;
-        let resultadoPago = { metodo, estadoPago: metodo === "efectivo" ? "pendiente_cobro" : "en_revision", comprobanteUrl };
+        let resultadoPago = {
+          metodo,
+          estadoPago: metodo === "efectivo" ? "pendiente_cobro" : "en_revision",
+          comprobanteUrl
+        };
 
+        // Invocar Patrón Strategy de modelos.js (compatible con procesarPago, procesar o ejecutar)
         if (typeof PagoEfectivo !== "undefined" && typeof PagoTransferencia !== "undefined") {
           const estrategia = metodo === "transferencia"
             ? new PagoTransferencia(comprobanteUrl)
             : new PagoEfectivo();
-          const validacion = estrategia.procesarPago(total);
-          if (!validacion.valido) {
-            throw new Error(validacion.mensaje || "Error al validar el pago.");
+          const fnPago = estrategia.procesarPago || estrategia.procesar || estrategia.ejecutar;
+          if (typeof fnPago === "function") {
+            const resp = fnPago.call(estrategia, total);
+            if (resp && resp.valido === false) {
+              throw new Error(resp.mensaje || "Error al validar el pago.");
+            }
           }
         }
 
-        // Transacción atómica en Firestore (descontar stock + crear pedido)
         const pedidoRef = db.collection("pedidos").doc();
         await db.runTransaction(async (transaction) => {
           const lecturas = [];
@@ -301,15 +306,17 @@
             const prodRef = db.collection("productos").doc(item.id);
             const prodDoc = await transaction.get(prodRef);
             if (!prodDoc.exists) throw new Error(`El producto ${item.nombre} ya no existe.`);
-            const stockActual = Number(prodDoc.data().stock);
+            const datosProd = prodDoc.data();
+            const campoStock = datosProd.stock_actual !== undefined ? "stock_actual" : "stock";
+            const stockActual = Number(datosProd[campoStock] ?? 0);
             if (stockActual < item.cantidad) {
               throw new Error(`Stock insuficiente para ${item.nombre}. Disponible: ${stockActual}`);
             }
-            lecturas.push({ prodRef, nuevoStock: stockActual - item.cantidad });
+            lecturas.push({ prodRef, campoStock, nuevoStock: stockActual - item.cantidad });
           }
 
           for (const l of lecturas) {
-            transaction.update(l.prodRef, { stock: l.nuevoStock });
+            transaction.update(l.prodRef, { [l.campoStock]: l.nuevoStock });
           }
 
           const ahora = new Date().toISOString();
@@ -340,7 +347,7 @@
           });
         });
 
-        localStorage.removeItem("carrito_agromarket");
+        localStorage.removeItem("carrito");
         alert("¡Pedido realizado con éxito!");
         window.location.href = `pedido-detalle.html?id=${pedidoRef.id}`;
 
