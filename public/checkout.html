@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Finalizar Compra — AgroMarket ULEAM</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="bg-light">
+
+  <nav class="navbar navbar-dark bg-success shadow-sm">
+    <div class="container">
+      <a class="navbar-brand fw-bold" href="catalogo.html">
+        <i class="bi bi-basket2-fill"></i> AgroMarket ULEAM
+      </a>
+      <a href="carrito.html" class="btn btn-outline-light btn-sm">
+        <i class="bi bi-arrow-left"></i> Volver al carrito
+      </a>
+    </div>
+  </nav>
+
+  <div class="container py-4">
+    <h3 class="fw-bold text-success mb-4"><i class="bi bi-bag-check"></i> Confirmar Pedido</h3>
+
+    <div class="row g-4">
+      <div class="col-lg-7">
+        <!-- 1. Modalidad de Entrega -->
+        <div class="card border-0 shadow-sm mb-4">
+          <div class="card-body">
+            <h5 class="fw-bold mb-3">1. Modalidad de Entrega</h5>
+            <div class="btn-group w-100 mb-3" role="group">
+              <input type="radio" class="btn-check" name="modalidad" id="mod-delivery" value="delivery" checked onchange="cambiarModalidad()">
+              <label class="btn btn-outline-success" for="mod-delivery"><i class="bi bi-bicycle"></i> Delivery en Campus</label>
+
+              <input type="radio" class="btn-check" name="modalidad" id="mod-retiro" value="retiro" onchange="cambiarModalidad()">
+              <label class="btn btn-outline-success" for="mod-retiro"><i class="bi bi-shop"></i> Retiro en Punto</label>
+            </div>
+
+            <div id="seccion-delivery">
+              <div class="mb-3">
+                <label class="form-label fw-semibold">Facultad / Zona ULEAM *</label>
+                <select id="select-zona" class="form-select" onchange="actualizarTotales()">
+                  <option value="" data-tarifa="0">Cargando zonas...</option>
+                </select>
+              </div>
+              <div class="row g-2 mb-3">
+                <div class="col-md-4">
+                  <label class="form-label small fw-semibold">Bloque / Edificio *</label>
+                  <input type="text" id="bloque" class="form-control" placeholder="Ej. Bloque B">
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label small fw-semibold">Piso *</label>
+                  <input type="text" id="piso" class="form-control" placeholder="Ej. 2do piso">
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label small fw-semibold">Aula / Lab *</label>
+                  <input type="text" id="aula" class="form-control" placeholder="Ej. Lab 3">
+                </div>
+              </div>
+              <div class="mb-0">
+                <label class="form-label small fw-semibold">Referencia adicional o teléfono</label>
+                <input type="text" id="referencia" class="form-control" placeholder="Ej. Junto a sala de profesores - 0991234567">
+              </div>
+            </div>
+
+            <div id="seccion-retiro" class="alert alert-success mb-0 d-none">
+              <i class="bi bi-geo-alt-fill"></i> <strong>Punto de retiro:</strong> Stand AgroMarket — Plazoleta Central ULEAM (sin costo de envío).
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Método de Pago (Patrón Strategy) -->
+        <div class="card border-0 shadow-sm">
+          <div class="card-body">
+            <h5 class="fw-bold mb-3">2. Método de Pago</h5>
+            <div class="form-check mb-2">
+              <input class="form-check-input" type="radio" name="metodoPago" id="pago-efectivo" value="efectivo" checked onchange="cambiarMetodoPago()">
+              <label class="form-check-label fw-semibold" for="pago-efectivo">
+                <i class="bi bi-cash-coin text-success"></i> Efectivo contra entrega
+              </label>
+            </div>
+            <div class="form-check mb-3">
+              <input class="form-check-input" type="radio" name="metodoPago" id="pago-transferencia" value="transferencia" onchange="cambiarMetodoPago()">
+              <label class="form-check-label fw-semibold" for="pago-transferencia">
+                <i class="bi bi-bank text-primary"></i> Transferencia Bancaria (Subir captura)
+              </label>
+            </div>
+
+            <div id="seccion-transferencia" class="border rounded p-3 bg-light d-none">
+              <p class="small mb-2">
+                <strong>Datos para transferir:</strong><br>
+                Banco Pichincha — Cuenta de Ahorros: <code>2204589631</code><br>
+                Titular: Asociación AgroMarket ULEAM
+              </p>
+              <label class="form-label small fw-bold">Adjuntar captura del comprobante (JPG/PNG) *</label>
+              <input type="file" id="archivo-comprobante" class="form-control form-control-sm" accept="image/*">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Resumen Final -->
+      <div class="col-lg-5">
+        <div class="card border-0 shadow-sm">
+          <div class="card-body">
+            <h5 class="fw-bold mb-3">Resumen de Compra</h5>
+            <div id="resumen-items" class="mb-3 small"></div>
+            <hr>
+            <div class="d-flex justify-content-between mb-2">
+              <span>Subtotal:</span>
+              <span id="resumen-subtotal" class="fw-semibold">$0.00</span>
+            </div>
+            <div class="d-flex justify-content-between mb-2">
+              <span>Costo de envío:</span>
+              <span id="resumen-envio" class="fw-semibold">$0.00</span>
+            </div>
+            <div class="d-flex justify-content-between fs-5 fw-bold text-success mt-3">
+              <span>Total a pagar:</span>
+              <span id="resumen-total">$0.00</span>
+            </div>
+
+            <button id="btn-confirmar" class="btn btn-success w-100 fw-bold mt-4 py-2" onclick="confirmarPedido()">
+              <i class="bi bi-check-circle-fill"></i> Confirmar y Realizar Pedido
+            </button>
+            <div id="estado-carga" class="text-center small text-muted mt-2 d-none">
+              Procesando pedido y verificando stock...
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Firebase & Scripts MOO -->
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+  <script src="js/firebase-config.js"></script>
+  <script src="js/modelos.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/db.js"></script>
+
+  <script>
+    let usuarioActual = null;
+    let carrito = [];
+
+    auth.onAuthStateChanged(async (user) => {
+      if (!user) {
+        window.location.href = "login.html";
+        return;
+      }
+      usuarioActual = await obtenerUsuario(user.uid);
+      carrito = JSON.parse(localStorage.getItem("carrito_agromarket")) || [];
+
+      if (carrito.length === 0) {
+        alert("Tu carrito está vacío.");
+        window.location.href = "catalogo.html";
+        return;
+      }
+
+      renderizarResumen();
+      await cargarZonas();
+    });
+
+    async function cargarZonas() {
+      const snap = await db.collection("zonas_delivery").get();
+      const select = document.getElementById("select-zona");
+      select.innerHTML = `<option value="" data-tarifa="0">-- Selecciona una zona --</option>`;
+      snap.forEach(doc => {
+        const z = doc.data();
+        const tarifa = Number(z.tarifa || z.costo || 0);
+        const opt = document.createElement("option");
+        opt.value = z.nombre;
+        opt.dataset.tarifa = tarifa;
+        opt.textContent = `${z.nombre} (+$${tarifa.toFixed(2)})`;
+        select.appendChild(opt);
+      });
+    }
+
+    function cambiarModalidad() {
+      const esDelivery = document.getElementById("mod-delivery").checked;
+      document.getElementById("seccion-delivery").classList.toggle("d-none", !esDelivery);
+      document.getElementById("seccion-retiro").classList.toggle("d-none", esDelivery);
+      actualizarTotales();
+    }
+
+    function cambiarMetodoPago() {
+      const esTransferencia = document.getElementById("pago-transferencia").checked;
+      document.getElementById("seccion-transferencia").classList.toggle("d-none", !esTransferencia);
+    }
+
+    function renderizarResumen() {
+      const cont = document.getElementById("resumen-items");
+      cont.innerHTML = carrito.map(i => `
+        <div class="d-flex justify-content-between mb-1">
+          <span>${i.cantidad}x ${i.nombre}</span>
+          <span>$${(i.precio * i.cantidad).toFixed(2)}</span>
+        </div>
+      `).join("");
+      actualizarTotales();
+    }
+
+    function actualizarTotales() {
+      const subtotal = carrito.reduce((acc, i) => acc + (i.precio * i.cantidad), 0);
+      const esDelivery = document.getElementById("mod-delivery").checked;
+      const select = document.getElementById("select-zona");
+      const tarifa = esDelivery && select.selectedIndex > 0
+        ? Number(select.options[select.selectedIndex].dataset.tarifa || 0)
+        : 0;
+
+      document.getElementById("resumen-subtotal").textContent = `$${subtotal.toFixed(2)}`;
+      document.getElementById("resumen-envio").textContent = `$${tarifa.toFixed(2)}`;
+      document.getElementById("resumen-total").textContent = `$${(subtotal + tarifa).toFixed(2)}`;
+    }
+
+    // Comprime la captura a JPEG ligero (<150 KB) para guardarla directo en Firestore sin plan Blaze
+    function comprimirComprobanteBase64(archivo) {
+      return new Promise((resolve, reject) => {
+        const lector = new FileReader();
+        lector.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement("canvas");
+            const maxAncho = 700;
+            const escala = img.width > maxAncho ? maxAncho / img.width : 1;
+            canvas.width = img.width * escala;
+            canvas.height = img.height * escala;
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL("image/jpeg", 0.65));
+          };
+          img.onerror = () => reject(new Error("No se pudo leer la imagen del comprobante."));
+          img.src = e.target.result;
+        };
+        lector.onerror = () => reject(new Error("Error al cargar el archivo."));
+        lector.readAsDataURL(archivo);
+      });
+    }
+
+    async function confirmarPedido() {
+      const esDelivery = document.getElementById("mod-delivery").checked;
+      const metodo = document.querySelector('input[name="metodoPago"]:checked').value;
+
+      let datosEntrega = { modalidad: "retiro", zona: "Plazoleta Central ULEAM", tarifaEnvio: 0 };
+      if (esDelivery) {
+        const select = document.getElementById("select-zona");
+        const zona = select.value;
+        const bloque = document.getElementById("bloque").value.trim();
+        const piso = document.getElementById("piso").value.trim();
+        const aula = document.getElementById("aula").value.trim();
+        const referencia = document.getElementById("referencia").value.trim();
+
+        if (!zona || !bloque || !piso || !aula) {
+          alert("Por favor completa Zona, Bloque, Piso y Aula para la entrega.");
+          return;
+        }
+        const tarifaEnvio = Number(select.options[select.selectedIndex].dataset.tarifa || 0);
+        datosEntrega = { modalidad: "delivery", zona, bloque, piso, aula, referencia, tarifaEnvio };
+      }
+
+      const btn = document.getElementById("btn-confirmar");
+      const loader = document.getElementById("estado-carga");
+      btn.disabled = true;
+      loader.classList.remove("d-none");
+
+      try {
+        let comprobanteUrl = "";
+        if (metodo === "transferencia") {
+          const inputArchivo = document.getElementById("archivo-comprobante");
+          if (!inputArchivo.files || inputArchivo.files.length === 0) {
+            alert("Debes adjuntar la captura del comprobante.");
+            btn.disabled = false;
+            loader.classList.add("d-none");
+            return;
+          }
+          comprobanteUrl = await comprimirComprobanteBase64(inputArchivo.files[0]);
+        }
+
+        // Ejecutar Patrón Strategy de Pago
+        const subtotal = carrito.reduce((acc, i) => acc + (i.precio * i.cantidad), 0);
+        const total = subtotal + datosEntrega.tarifaEnvio;
+        let resultadoPago = { metodo, estadoPago: metodo === "efectivo" ? "pendiente_cobro" : "en_revision", comprobanteUrl };
+
+        if (typeof PagoEfectivo !== "undefined" && typeof PagoTransferencia !== "undefined") {
+          const estrategia = metodo === "transferencia"
+            ? new PagoTransferencia(comprobanteUrl)
+            : new PagoEfectivo();
+          const validacion = estrategia.procesarPago(total);
+          if (!validacion.valido) {
+            throw new Error(validacion.mensaje || "Error al validar el pago.");
+          }
+        }
+
+        // Transacción atómica en Firestore (descontar stock + crear pedido)
+        const pedidoRef = db.collection("pedidos").doc();
+        await db.runTransaction(async (transaction) => {
+          const lecturas = [];
+          for (const item of carrito) {
+            const prodRef = db.collection("productos").doc(item.id);
+            const prodDoc = await transaction.get(prodRef);
+            if (!prodDoc.exists) throw new Error(`El producto ${item.nombre} ya no existe.`);
+            const stockActual = Number(prodDoc.data().stock);
+            if (stockActual < item.cantidad) {
+              throw new Error(`Stock insuficiente para ${item.nombre}. Disponible: ${stockActual}`);
+            }
+            lecturas.push({ prodRef, nuevoStock: stockActual - item.cantidad });
+          }
+
+          for (const l of lecturas) {
+            transaction.update(l.prodRef, { stock: l.nuevoStock });
+          }
+
+          const ahora = new Date().toISOString();
+          transaction.set(pedidoRef, {
+            clienteId: usuarioActual.uid,
+            clienteNombre: usuarioActual.nombre,
+            clienteCorreo: usuarioActual.correo || auth.currentUser.email,
+            items: carrito.map(i => ({
+              productoId: i.id,
+              nombre: i.nombre,
+              precioUnitario: i.precio,
+              cantidad: i.cantidad,
+              unidad: i.unidad
+            })),
+            subtotal,
+            tarifaEnvio: datosEntrega.tarifaEnvio,
+            total,
+            entrega: datosEntrega,
+            pago: resultadoPago,
+            estado: "pendiente",
+            historialEstados: [
+              { estado: "pendiente", fecha: ahora, responsable: usuarioActual.nombre, nota: "Pedido creado por el cliente" }
+            ],
+            repartidorId: null,
+            repartidorNombre: null,
+            tiempoEstimado: null,
+            creadoEn: firebase.firestore.FieldValue.serverTimestamp()
+          });
+        });
+
+        localStorage.removeItem("carrito_agromarket");
+        alert("¡Pedido realizado con éxito!");
+        window.location.href = `pedido-detalle.html?id=${pedidoRef.id}`;
+
+      } catch (error) {
+        console.error(error);
+        alert("No se pudo completar el pedido: " + error.message);
+        btn.disabled = false;
+        loader.classList.add("d-none");
+      }
+    }
+  </script>
+</body>
+</html>
