@@ -170,157 +170,208 @@
   let mapaCategorias = {};
   let productosCache = {};
 
+  function obtenerStock(producto) {
+    return Number(producto.stock_actual ?? producto.stock ?? 0);
+  }
+
+  function obtenerImagenProducto(producto) {
+    return producto.imagen_url || producto.imagenUrl || "";
+  }
+
+  function formatearEtiquetaCategoria(categoria) {
+    const prefijo = categoria.icono ? `${categoria.icono} ` : "";
+    return `${prefijo}${categoria.nombre || categoria.id}`;
+  }
+
   async function cargarSelectCategorias() {
     const categorias = await listarCategorias();
     mapaCategorias = {};
-    const opciones = categorias.map(c => {
-      const label = `${c.icono ? c.icono + " " : ""}${c.nombre || c.id}`;
-      mapaCategorias[c.id] = label;
-      return `<option value="${c.id}">${label}</option>`;
-    }).join("");
+    const opciones = categorias
+      .map((categoria) => {
+        const etiqueta = formatearEtiquetaCategoria(categoria);
+        mapaCategorias[categoria.id] = etiqueta;
+        return `<option value="${categoria.id}">${etiqueta}</option>`;
+      })
+      .join("");
 
-    ["np-categoria", "ep-categoria"].forEach(id => {
-      const sel = document.getElementById(id);
-      if (sel) {
-        sel.innerHTML = `<option value="">— Sin categoría —</option>${opciones}`;
+    ["np-categoria", "ep-categoria"].forEach((id) => {
+      const select = document.getElementById(id);
+      if (select) {
+        select.innerHTML = `<option value="">— Sin categoría —</option>${opciones}`;
       }
     });
+  }
+
+  function renderizarMiniatura(imgUrl, nombre) {
+    if (imgUrl) {
+      return `<img src="${imgUrl}" alt="${nombre}" style="width:42px;height:42px;object-fit:cover;border-radius:6px;">`;
+    }
+    return `<div class="bg-light border rounded d-flex align-items-center justify-content-center text-muted" style="width:42px;height:42px;"><i class="bi bi-image"></i></div>`;
+  }
+
+  function renderizarFilaProducto(producto) {
+    const imgUrl = obtenerImagenProducto(producto);
+    const nombreCategoria = producto.categoria_id
+      ? (mapaCategorias[producto.categoria_id] || "—")
+      : "—";
+    const stock = obtenerStock(producto);
+    const claseStock = stock <= 0 ? "text-danger fw-bold" : "";
+    const badgeColor = producto.activo ? "success" : "secondary";
+    const badgeTexto = producto.activo ? "Activo" : "Inactivo";
+
+    return `<tr>
+      <td>
+        <div class="d-flex align-items-center gap-2">
+          ${renderizarMiniatura(imgUrl, producto.nombre)}
+          <div>
+            <div class="fw-semibold">${producto.nombre}</div>
+            <small class="text-muted">${producto.descripcion || ""}</small>
+          </div>
+        </div>
+      </td>
+      <td><small>${nombreCategoria}</small></td>
+      <td class="fw-bold text-success">${fmt(producto.precio)} /${producto.unidad}</td>
+      <td class="text-center ${claseStock}">${stock}</td>
+      <td class="text-center">
+        <span class="badge bg-${badgeColor}">${badgeTexto}</span>
+      </td>
+      <td class="text-end">
+        <button class="btn btn-sm btn-outline-success" onclick="abrirModalEditar('${producto.id}')">
+          <i class="bi bi-pencil"></i> Editar
+        </button>
+      </td>
+    </tr>`;
+  }
+
+  function renderizarTablaProductos(productos) {
+    const contenedor = document.getElementById("tabla-productos");
+    if (!productos.length) {
+      contenedor.innerHTML = `<p class="text-center text-muted p-4">No hay productos. Agrega el primero.</p>`;
+      return;
+    }
+
+    contenedor.innerHTML = `<table class="table mb-0 align-middle">
+      <thead class="table-success">
+        <tr>
+          <th>Producto</th>
+          <th>Categoría</th>
+          <th>Precio</th>
+          <th class="text-center">Stock</th>
+          <th class="text-center">Estado</th>
+          <th class="text-end">Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${productos.map(renderizarFilaProducto).join("")}
+      </tbody>
+    </table>`;
+  }
+
+  async function cargarProductos() {
+    const snap = await db.collection("productos").orderBy("nombre").get();
+    const productos = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+    productosCache = Object.fromEntries(productos.map((producto) => [producto.id, producto]));
+    renderizarTablaProductos(productos);
+  }
+
+  function validarProducto(nombre, precio) {
+    if (!nombre || precio <= 0) {
+      mostrarToast("Completa nombre y precio", "warning");
+      return false;
+    }
+    return true;
+  }
+
+  function leerDatosNuevoProducto() {
+    const nombre = document.getElementById("np-nombre").value.trim();
+    const precio = parseFloat(document.getElementById("np-precio").value) || 0;
+    const imagen = document.getElementById("np-imagen").value.trim();
+
+    return {
+      nombre,
+      categoria_id: document.getElementById("np-categoria").value,
+      precio,
+      unidad: document.getElementById("np-unidad").value,
+      descripcion: document.getElementById("np-desc").value.trim(),
+      stock_actual: parseInt(document.getElementById("np-stock").value, 10) || 0,
+      imagen_url: imagen || null
+    };
+  }
+
+  function limpiarFormularioNuevo() {
+    ["np-nombre", "np-precio", "np-desc", "np-imagen"].forEach((id) => {
+      document.getElementById(id).value = "";
+    });
+    document.getElementById("np-categoria").value = "";
+    document.getElementById("np-stock").value = "0";
+  }
+
+  async function guardarProducto() {
+    const datos = leerDatosNuevoProducto();
+    if (!validarProducto(datos.nombre, datos.precio)) return;
+
+    try {
+      await crearProducto(datos);
+      bootstrap.Modal.getInstance(document.getElementById("modalNuevo")).hide();
+      limpiarFormularioNuevo();
+      mostrarToast("Producto creado ✓");
+      await cargarProductos();
+    } catch (error) {
+      console.error("Error al crear producto:", error);
+      mostrarToast("No se pudo crear el producto", "danger");
+    }
+  }
+
+  function abrirModalEditar(id) {
+    const producto = productosCache[id];
+    if (!producto) return;
+
+    document.getElementById("ep-id").value = producto.id;
+    document.getElementById("ep-nombre").value = producto.nombre || "";
+    document.getElementById("ep-categoria").value = producto.categoria_id || "";
+    document.getElementById("ep-precio").value = producto.precio ?? 0;
+    document.getElementById("ep-unidad").value = producto.unidad || "unidad";
+    document.getElementById("ep-stock").value = obtenerStock(producto);
+    document.getElementById("ep-activo").value = String(Boolean(producto.activo));
+    document.getElementById("ep-imagen").value = obtenerImagenProducto(producto);
+    document.getElementById("ep-desc").value = producto.descripcion || "";
+
+    new bootstrap.Modal(document.getElementById("modalEditar")).show();
+  }
+
+  function leerDatosEdicionProducto() {
+    const imagen = document.getElementById("ep-imagen").value.trim();
+    return {
+      id: document.getElementById("ep-id").value,
+      nombre: document.getElementById("ep-nombre").value.trim(),
+      categoria_id: document.getElementById("ep-categoria").value,
+      precio: parseFloat(document.getElementById("ep-precio").value) || 0,
+      unidad: document.getElementById("ep-unidad").value,
+      stock_actual: parseInt(document.getElementById("ep-stock").value, 10) || 0,
+      activo: document.getElementById("ep-activo").value === "true",
+      imagen_url: imagen || null,
+      descripcion: document.getElementById("ep-desc").value.trim()
+    };
+  }
+
+  async function actualizarProductoModal() {
+    const { id, ...datos } = leerDatosEdicionProducto();
+    if (!id || !validarProducto(datos.nombre, datos.precio)) return;
+
+    try {
+      await actualizarProducto(id, datos);
+      bootstrap.Modal.getInstance(document.getElementById("modalEditar")).hide();
+      mostrarToast("Producto actualizado ✓");
+      await cargarProductos();
+    } catch (error) {
+      console.error("Error al actualizar producto:", error);
+      mostrarToast("No se pudo actualizar el producto", "danger");
+    }
   }
 
   async function iniciarPagina() {
     cargarNavbar();
     await cargarSelectCategorias();
-    await cargarProductos();
-  }
-
-  async function cargarProductos() {
-    const snap = await db.collection("productos").orderBy("nombre").get();
-    const prods = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    productosCache = Object.fromEntries(prods.map(p => [p.id, p]));
-    const el = document.getElementById("tabla-productos");
-
-    if (!prods.length) {
-      el.innerHTML = `<p class="text-center text-muted p-4">
-        No hay productos. Agrega el primero.</p>`;
-      return;
-    }
-
-    el.innerHTML = `<table class="table mb-0 align-middle">
-      <thead class="table-success">
-        <tr><th>Producto</th><th>Categoría</th><th>Precio</th>
-            <th class="text-center">Stock</th><th class="text-center">Estado</th>
-            <th class="text-end">Acciones</th></tr>
-      </thead>
-      <tbody>
-        ${prods.map(p => {
-          const imgUrl = p.imagen_url || p.imagenUrl || "";
-          const catNombre = p.categoria_id ? (mapaCategorias[p.categoria_id] || "—") : "—";
-          return `<tr>
-            <td>
-              <div class="d-flex align-items-center gap-2">
-                ${imgUrl
-                  ? `<img src="${imgUrl}" alt="${p.nombre}" style="width:42px;height:42px;object-fit:cover;border-radius:6px;">`
-                  : `<div class="bg-light border rounded d-flex align-items-center justify-content-center text-muted" style="width:42px;height:42px;"><i class="bi bi-image"></i></div>`}
-                <div>
-                  <div class="fw-semibold">${p.nombre}</div>
-                  <small class="text-muted">${p.descripcion || ""}</small>
-                </div>
-              </div>
-            </td>
-            <td><small>${catNombre}</small></td>
-            <td class="fw-bold text-success">${fmt(p.precio)} /${p.unidad}</td>
-            <td class="text-center ${(p.stock_actual||0)<=0?"text-danger fw-bold":""}">
-              ${p.stock_actual ?? 0}
-            </td>
-            <td class="text-center">
-              <span class="badge bg-${p.activo?"success":"secondary"}">
-                ${p.activo ? "Activo" : "Inactivo"}
-              </span>
-            </td>
-            <td class="text-end">
-              <button class="btn btn-sm btn-outline-success" onclick="abrirModalEditar('${p.id}')">
-                <i class="bi bi-pencil"></i> Editar
-              </button>
-            </td>
-          </tr>`;
-        }).join("")}
-      </tbody>
-    </table>`;
-  }
-
-  async function guardarProducto() {
-    const nombre = document.getElementById("np-nombre").value.trim();
-    const precio = parseFloat(document.getElementById("np-precio").value) || 0;
-    if (!nombre || precio <= 0) {
-      mostrarToast("Completa nombre y precio", "warning");
-      return;
-    }
-
-    const imagenUrl = document.getElementById("np-imagen").value.trim() || null;
-
-    await crearProducto({
-      nombre,
-      categoria_id: document.getElementById("np-categoria").value,
-      precio,
-      unidad:       document.getElementById("np-unidad").value,
-      descripcion:  document.getElementById("np-desc").value.trim(),
-      stock_actual: parseInt(document.getElementById("np-stock").value, 10) || 0,
-      imagen_url:   imagenUrl
-    });
-
-    bootstrap.Modal.getInstance(document.getElementById("modalNuevo")).hide();
-    mostrarToast("Producto creado ✓");
-
-    ["np-nombre", "np-precio", "np-desc", "np-imagen"].forEach(id => {
-      document.getElementById(id).value = "";
-    });
-    document.getElementById("np-categoria").value = "";
-    document.getElementById("np-stock").value = "0";
-
-    await cargarProductos();
-  }
-
-  function abrirModalEditar(id) {
-    const p = productosCache[id];
-    if (!p) return;
-
-    document.getElementById("ep-id").value = p.id;
-    document.getElementById("ep-nombre").value = p.nombre || "";
-    document.getElementById("ep-categoria").value = p.categoria_id || "";
-    document.getElementById("ep-precio").value = p.precio ?? 0;
-    document.getElementById("ep-unidad").value = p.unidad || "unidad";
-    document.getElementById("ep-stock").value = p.stock_actual ?? 0;
-    document.getElementById("ep-activo").value = String(Boolean(p.activo));
-    document.getElementById("ep-imagen").value = p.imagen_url || p.imagenUrl || "";
-    document.getElementById("ep-desc").value = p.descripcion || "";
-
-    new bootstrap.Modal(document.getElementById("modalEditar")).show();
-  }
-
-  async function actualizarProductoModal() {
-    const id = document.getElementById("ep-id").value;
-    const nombre = document.getElementById("ep-nombre").value.trim();
-    const precio = parseFloat(document.getElementById("ep-precio").value) || 0;
-    if (!id || !nombre || precio <= 0) {
-      mostrarToast("Completa nombre y precio", "warning");
-      return;
-    }
-
-    const imagenUrl = document.getElementById("ep-imagen").value.trim() || null;
-
-    await actualizarProducto(id, {
-      nombre,
-      categoria_id: document.getElementById("ep-categoria").value,
-      precio,
-      unidad:       document.getElementById("ep-unidad").value,
-      stock_actual: parseInt(document.getElementById("ep-stock").value, 10) || 0,
-      activo:       document.getElementById("ep-activo").value === "true",
-      imagen_url:   imagenUrl,
-      descripcion:  document.getElementById("ep-desc").value.trim()
-    });
-
-    bootstrap.Modal.getInstance(document.getElementById("modalEditar")).hide();
-    mostrarToast("Producto actualizado ✓");
     await cargarProductos();
   }
 </script>
