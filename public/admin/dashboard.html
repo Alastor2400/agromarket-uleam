@@ -31,31 +31,27 @@
   <!-- Tarjetas de resumen -->
   <div class="row g-3 mb-4">
     <div class="col-6 col-md-3">
-      <div class="card border-0 shadow-sm text-center p-3 bg-warning-subtle">
-        <div class="fs-2"></div>
-        <h3 class="fw-bold mb-0" id="cnt-pendientes">—</h3>
-        <small class="text-muted">Pendientes</small>
+      <div class="card border-0 shadow-sm text-center p-3 bg-info-subtle">
+        <h3 class="fw-bold mb-0" id="cnt-pedidos-hoy">—</h3>
+        <small class="text-muted">Pedidos del día</small>
       </div>
     </div>
     <div class="col-6 col-md-3">
       <div class="card border-0 shadow-sm text-center p-3 bg-success-subtle">
-        <div class="fs-2"></div>
-        <h3 class="fw-bold mb-0" id="cnt-entregados">—</h3>
-        <small class="text-muted">Entregados hoy</small>
-      </div>
-    </div>
-    <div class="col-6 col-md-3">
-      <div class="card border-0 shadow-sm text-center p-3 bg-info-subtle">
-        <div class="fs-2"></div>
-        <h3 class="fw-bold mb-0" id="cnt-productos">—</h3>
-        <small class="text-muted">Productos activos</small>
+        <h3 class="fw-bold mb-0" id="cnt-ingresos-totales">—</h3>
+        <small class="text-muted">Ingresos totales</small>
       </div>
     </div>
     <div class="col-6 col-md-3">
       <div class="card border-0 shadow-sm text-center p-3 bg-danger-subtle">
-        <div class="fs-2"></div>
-        <h3 class="fw-bold mb-0" id="cnt-sin-stock">—</h3>
-        <small class="text-muted">Sin stock</small>
+        <h3 class="fw-bold mb-0" id="cnt-bajo-stock">—</h3>
+        <small class="text-muted">Bajo stock (≤ 10)</small>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card border-0 shadow-sm text-center p-3 bg-warning-subtle">
+        <h3 class="fw-bold mb-0" id="cnt-pendientes">—</h3>
+        <small class="text-muted">Pendientes</small>
       </div>
     </div>
   </div>
@@ -64,21 +60,18 @@
   <div class="row g-3">
     <div class="col-md-4">
       <a href="productos.html" class="card border-0 shadow-sm p-3 text-decoration-none text-dark d-block">
-        <div class="fs-3 mb-1"></div>
         <div class="fw-bold">Gestionar Productos</div>
         <small class="text-muted">Agregar, editar y controlar stock</small>
       </a>
     </div>
     <div class="col-md-4">
       <a href="pedidos.html" class="card border-0 shadow-sm p-3 text-decoration-none text-dark d-block">
-        <div class="fs-3 mb-1"></div>
         <div class="fw-bold">Ver Pedidos</div>
         <small class="text-muted">Confirmar y cambiar estados</small>
       </a>
     </div>
     <div class="col-md-4">
       <a href="../catalogo.html" class="card border-0 shadow-sm p-3 text-decoration-none text-dark d-block">
-        <div class="fs-3 mb-1"></div>
         <div class="fw-bold">Ver como Cliente</div>
         <small class="text-muted">Previsualizar el catálogo</small>
       </a>
@@ -92,6 +85,8 @@
 <script>
   // MOO: POLIMORFISMO — solo administradores pueden ver esto
   protegerPagina(["administrador"]);
+
+  const UMBRAL_BAJO_STOCK = 10;
 
   function convertirAFecha(valor) {
     if (!valor) return null;
@@ -109,19 +104,8 @@
     );
   }
 
-  function obtenerFechaEntrega(pedido, hoy) {
-    const historial = pedido.historialEstados || pedido.historial || [];
-    const registroEntrega = [...historial]
-      .reverse()
-      .find((item) => (item.estado || item.estado_nuevo) === "entregado");
-
-    if (registroEntrega?.fecha) {
-      return convertirAFecha(registroEntrega.fecha);
-    }
-    if (pedido.estado === "entregado") {
-      return convertirAFecha(pedido.creadoEn || pedido.created_at) || hoy;
-    }
-    return null;
+  function obtenerFechaCreacionPedido(pedido) {
+    return convertirAFecha(pedido.creadoEn || pedido.created_at);
   }
 
   function obtenerStockProducto(producto) {
@@ -131,38 +115,44 @@
     return Number(producto.stock) || 0;
   }
 
+  function esProductoBajoStock(producto) {
+    const stock = obtenerStockProducto(producto);
+    return stock > 0 && stock <= UMBRAL_BAJO_STOCK;
+  }
+
   function calcularMetricas(pedidos, productosActivos) {
     const hoy = new Date();
+    let pedidosHoy = 0;
+    let ingresosTotales = 0;
     let pendientes = 0;
-    let entregadosHoy = 0;
 
     for (const pedido of pedidos) {
+      if (esMismaFechaLocal(obtenerFechaCreacionPedido(pedido), hoy)) {
+        pedidosHoy += 1;
+      }
+      if (pedido.estado !== "cancelado") {
+        ingresosTotales += Number(pedido.total) || 0;
+      }
       if (pedido.estado === "pendiente") {
         pendientes += 1;
       }
-      const fechaEntrega = obtenerFechaEntrega(pedido, hoy);
-      if (esMismaFechaLocal(fechaEntrega, hoy)) {
-        entregadosHoy += 1;
-      }
     }
 
-    const sinStock = productosActivos.filter(
-      (producto) => obtenerStockProducto(producto) <= 0
-    ).length;
+    const bajoStock = productosActivos.filter(esProductoBajoStock).length;
 
     return {
-      pendientes,
-      entregadosHoy,
-      productosActivos: productosActivos.length,
-      sinStock
+      pedidosHoy,
+      ingresosTotales,
+      bajoStock,
+      pendientes
     };
   }
 
   function renderizarMetricas(metricas) {
+    document.getElementById("cnt-pedidos-hoy").textContent = metricas.pedidosHoy;
+    document.getElementById("cnt-ingresos-totales").textContent = fmt(metricas.ingresosTotales);
+    document.getElementById("cnt-bajo-stock").textContent = metricas.bajoStock;
     document.getElementById("cnt-pendientes").textContent = metricas.pendientes;
-    document.getElementById("cnt-entregados").textContent = metricas.entregadosHoy;
-    document.getElementById("cnt-productos").textContent = metricas.productosActivos;
-    document.getElementById("cnt-sin-stock").textContent = metricas.sinStock;
   }
 
   async function cargarDashboard() {
