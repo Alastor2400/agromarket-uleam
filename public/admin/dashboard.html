@@ -93,15 +93,98 @@
   // MOO: POLIMORFISMO — solo administradores pueden ver esto
   protegerPagina(["administrador"]);
 
-  async function iniciarPagina() {
-    cargarNavbar();
+  function convertirAFecha(valor) {
+    if (!valor) return null;
+    if (typeof valor.toDate === "function") return valor.toDate();
+    const fecha = new Date(valor);
+    return Number.isNaN(fecha.getTime()) ? null : fecha;
+  }
 
-    // Cargar métricas básicas
+  function esMismaFechaLocal(fechaA, fechaB) {
+    if (!fechaA || !fechaB) return false;
+    return (
+      fechaA.getFullYear() === fechaB.getFullYear() &&
+      fechaA.getMonth() === fechaB.getMonth() &&
+      fechaA.getDate() === fechaB.getDate()
+    );
+  }
+
+  function obtenerFechaEntrega(pedido, hoy) {
+    const historial = pedido.historialEstados || pedido.historial || [];
+    const registroEntrega = [...historial]
+      .reverse()
+      .find((item) => (item.estado || item.estado_nuevo) === "entregado");
+
+    if (registroEntrega?.fecha) {
+      return convertirAFecha(registroEntrega.fecha);
+    }
+    if (pedido.estado === "entregado") {
+      return convertirAFecha(pedido.creadoEn || pedido.created_at) || hoy;
+    }
+    return null;
+  }
+
+  function obtenerStockProducto(producto) {
+    if (producto.stock_actual !== undefined && producto.stock_actual !== null) {
+      return Number(producto.stock_actual) || 0;
+    }
+    return Number(producto.stock) || 0;
+  }
+
+  function calcularMetricas(pedidos, productosActivos) {
+    const hoy = new Date();
+    let pendientes = 0;
+    let entregadosHoy = 0;
+
+    for (const pedido of pedidos) {
+      if (pedido.estado === "pendiente") {
+        pendientes += 1;
+      }
+      const fechaEntrega = obtenerFechaEntrega(pedido, hoy);
+      if (esMismaFechaLocal(fechaEntrega, hoy)) {
+        entregadosHoy += 1;
+      }
+    }
+
+    const sinStock = productosActivos.filter(
+      (producto) => obtenerStockProducto(producto) <= 0
+    ).length;
+
+    return {
+      pendientes,
+      entregadosHoy,
+      productosActivos: productosActivos.length,
+      sinStock
+    };
+  }
+
+  function renderizarMetricas(metricas) {
+    document.getElementById("cnt-pendientes").textContent = metricas.pendientes;
+    document.getElementById("cnt-entregados").textContent = metricas.entregadosHoy;
+    document.getElementById("cnt-productos").textContent = metricas.productosActivos;
+    document.getElementById("cnt-sin-stock").textContent = metricas.sinStock;
+  }
+
+  async function cargarDashboard() {
     const [snapPedidos, snapProductos] = await Promise.all([
       db.collection("pedidos").get(),
-      db.collection("productos").where("activo","==",true).get()
+      db.collection("productos").where("activo", "==", true).get()
     ]);
 
+    const pedidos = snapPedidos.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+    const productosActivos = snapProductos.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+    const metricas = calcularMetricas(pedidos, productosActivos);
+    renderizarMetricas(metricas);
+  }
+
+  async function iniciarPagina() {
+    cargarNavbar();
+    try {
+      await cargarDashboard();
+    } catch (error) {
+      console.error("Error al cargar métricas del dashboard:", error);
+      mostrarToast("No se pudieron cargar las métricas del dashboard", "danger");
+    }
   }
 </script>
 </body></html>
