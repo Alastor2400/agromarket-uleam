@@ -10,29 +10,30 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <link rel="stylesheet" href="css/style.css">
 </head><body>
-<div class="container" style="max-width:480px;margin-top:60px">
+<div class="container auth-container auth-container--wide">
   <div class="card shadow-sm border-0 p-4">
     <h4 class="fw-bold text-success text-center mb-1">Crear cuenta</h4>
     <p class="text-center text-muted small mb-3">Solo estudiantes y docentes ULEAM</p>
-    <div id="error-msg" class="alert alert-danger d-none"></div>
+    <div id="error-msg" class="alert alert-danger d-none" role="alert"></div>
     <div class="row g-2 mb-3">
-      <div class="col-6">
-        <label class="form-label">Nombre *</label>
-        <input type="text" id="nombre" class="form-control">
+      <div class="col-12 col-sm-6">
+        <label class="form-label" for="nombre">Nombre *</label>
+        <input type="text" id="nombre" class="form-control" autocomplete="given-name">
       </div>
-      <div class="col-6">
-        <label class="form-label">Apellido *</label>
-        <input type="text" id="apellido" class="form-control">
+      <div class="col-12 col-sm-6">
+        <label class="form-label" for="apellido">Apellido *</label>
+        <input type="text" id="apellido" class="form-control" autocomplete="family-name">
       </div>
     </div>
     <div class="mb-3">
-      <input type="email" id="correo" class="form-control">
+      <label class="form-label" for="correo">Correo institucional *</label>
+      <input type="email" id="correo" class="form-control" placeholder="usuario@uleam.edu.ec" autocomplete="username">
     </div>
     <div class="mb-3">
-      <label class="form-label">Contraseña * (mínimo 6 caracteres)</label>
-      <input type="password" id="password" class="form-control">
+      <label class="form-label" for="password">Contraseña * (mínimo 6 caracteres)</label>
+      <input type="password" id="password" class="form-control" autocomplete="new-password">
     </div>
-    <button class="btn btn-success w-100 fw-bold" onclick="registrar()">
+    <button id="btn-registrar" class="btn btn-success w-100 fw-bold" onclick="registrar()">
       <i class="bi bi-person-plus"></i> Registrarme
     </button>
     <hr>
@@ -45,33 +46,39 @@
   <script src="js/auth.js"></script>
   <script src="js/db.js"></script>
 <script>
+  function mostrarError(msg) {
+    const errEl = document.getElementById("error-msg");
+    errEl.textContent = msg;
+    errEl.classList.remove("d-none");
+  }
+
   async function registrar() {
     const nombre   = document.getElementById("nombre").value.trim();
     const apellido = document.getElementById("apellido").value.trim();
     const correo   = document.getElementById("correo").value.trim().toLowerCase();
     const password = document.getElementById("password").value;
-    const errEl    = document.getElementById("error-msg");
-    errEl.classList.add("d-none");
+    const btn      = document.getElementById("btn-registrar");
+    document.getElementById("error-msg").classList.add("d-none");
 
-    if (!nombre || !apellido || !correo || !password) {
-      errEl.textContent = "Completa todos los campos.";
-      errEl.classList.remove("d-none"); return;
-    }
-    if (!correo.endsWith(DOMINIO)) {
-      errEl.textContent = "Solo se permiten correos " + DOMINIO;
-      errEl.classList.remove("d-none"); return;
-    }
+    if (!nombre || !apellido || !correo || !password) return mostrarError("Completa todos los campos.");
+    if (!correo.endsWith(DOMINIO)) return mostrarError("Solo se permiten correos " + DOMINIO);
+    if (password.length < 6) return mostrarError("La contraseña debe tener al menos 6 caracteres.");
+
+    btn.disabled = true;
     try {
       const cred = await auth.createUserWithEmailAndPassword(correo, password);
       // MOO: HERENCIA — crearUsuarioDB siempre asigna rol "cliente"
       await crearUsuarioDB(cred.user.uid, { nombre, apellido, correo });
       window.location.href = "catalogo.html";
-    } catch(e) {
-      if (e.code === "auth/email-already-in-use")
-        errEl.textContent = "Ese correo ya está registrado.";
-      else errEl.textContent = "Error: " + e.message;
-      errEl.classList.remove("d-none");
+    } catch (e) {
+      if (e.code === "auth/email-already-in-use") mostrarError("Ese correo ya está registrado.");
+      else if (e.code === "auth/invalid-email")   mostrarError("El correo no tiene un formato válido.");
+      else if (e.code === "auth/weak-password")   mostrarError("La contraseña es muy débil. Usa al menos 6 caracteres.");
+      else if (e.code === "auth/network-request-failed") mostrarError("Sin conexión. Revisa tu internet.");
+      else mostrarError("Error: " + e.message);
+      btn.disabled = false;
     }
   }
+  document.addEventListener("keydown", e => { if (e.key === "Enter") registrar(); });
 </script>
 </body></html>
