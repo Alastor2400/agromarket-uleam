@@ -123,7 +123,7 @@
   <script src="../js/auth.js"></script>
   <script src="../js/db.js"></script>
 <script>
-  protegerPagina(["administrador"]);
+  protegerPagina(["administrador", "admin"]);
 
   const COLOR_ESTADO = {
     pendiente: "warning",
@@ -446,8 +446,51 @@
     };
   }
 
+  async function restaurarStockPedido(pedido) {
+    const items = Array.isArray(pedido.items) && pedido.items.length
+      ? pedido.items
+      : (Array.isArray(pedido.detalles) ? pedido.detalles : []);
+
+    if (!items.length) return;
+
+    await db.runTransaction(async (transaction) => {
+      const actualizaciones = [];
+
+      for (const item of items) {
+        const prodId = item.productoId || item.producto_id || item.id;
+        const cantidad = Number(item.cantidad || 0);
+        if (!prodId || cantidad <= 0) continue;
+
+        const prodRef = db.collection("productos").doc(prodId);
+        const prodDoc = await transaction.get(prodRef);
+        if (!prodDoc.exists) continue;
+
+        const datos = prodDoc.data();
+        const campoStock = datos.stock_actual !== undefined ? "stock_actual" : "stock";
+        const stockActual = Number(datos[campoStock] ?? 0);
+
+        actualizaciones.push({
+          prodRef,
+          campoStock,
+          nuevoStock: stockActual + cantidad
+        });
+      }
+
+      for (const act of actualizaciones) {
+        transaction.update(act.prodRef, { [act.campoStock]: act.nuevoStock });
+      }
+    });
+  }
+
   async function aplicarCambioEstado(pedidoId, nuevoEstado, nota, extras) {
+    const pedidoPrevio = pedidosCache[pedidoId];
+
     await cambiarEstadoPedido(pedidoId, nuevoEstado, nota, extras);
+
+    if (nuevoEstado === "cancelado" && pedidoPrevio && pedidoPrevio.estado !== "cancelado") {
+      await restaurarStockPedido(pedidoPrevio);
+    }
+
     const actualizado = await obtenerPedido(pedidoId);
     const ultimoSnake = actualizado?.historial?.[actualizado.historial.length - 1];
     if (!ultimoSnake) return;
