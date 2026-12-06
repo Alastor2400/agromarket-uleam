@@ -38,7 +38,6 @@
   <script src="js/modelos.js"></script>
   <script src="js/auth.js"></script>
   <script src="js/db.js"></script>
-  <script src="js/rutas-rol.js"></script>
 <script>
   function mostrarError(msg) {
     const errEl = document.getElementById("error-msg");
@@ -56,14 +55,23 @@
     }
   }
 
+  // Si hay sesión activa (o acaba de iniciarse), redirigir según el rol en Firestore.
   auth.onAuthStateChanged(async (user) => {
     if (!user) return;
     try {
-      const ok = await redirigirSegunRol(user.uid);
-      if (!ok) {
+      const usuarioObj = await obtenerUsuario(user.uid); // auth.js → UsuarioFactory
+      if (!usuarioObj) {
         mostrarError("Tu cuenta no tiene un perfil registrado. Contacta al administrador.");
         document.getElementById("btn-ingresar").disabled = false;
+        return;
       }
+      if (!usuarioObj.activo) {
+        mostrarError("Tu cuenta está desactivada. Contacta al administrador.");
+        await auth.signOut();
+        document.getElementById("btn-ingresar").disabled = false;
+        return;
+      }
+      window.location.href = usuarioObj.obtenerRutaInicio(); // cliente / administrador / repartidor
     } catch (e) {
       mostrarError("No se pudo leer tu perfil: " + e.message);
       document.getElementById("btn-ingresar").disabled = false;
@@ -82,6 +90,7 @@
     btn.disabled = true;
     try {
       await auth.signInWithEmailAndPassword(correo, password);
+      // La redirección la hace onAuthStateChanged.
     } catch (e) {
       mostrarError(mensajeDeError(e));
       btn.disabled = false;

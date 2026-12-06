@@ -1,49 +1,72 @@
+/* ===== Paleta institucional AgroMarket ULEAM ===== */
 :root {
   --verde-oscuro: #1B5E20;   /* navbar */
   --verde: #2E7D32;          /* botones, títulos */
   --verde-claro: #D0E6DA;    /* cabeceras de tabla */
   --amarillo: #FFC107;       /* carrito / acento */
   --fondo: #f5f5f5;
+
+  /* Bootstrap usa estas variables en bg-success, text-bg-success (toasts), badges, etc. */
+  --bs-success: #2E7D32;
+  --bs-success-rgb: 46, 125, 50;
 }
 
-/* Reglas base que ya existían*/
+/* ===== Reglas base (ya existían) ===== */
 body { background: var(--fondo); }
 .navbar { background-color: var(--verde-oscuro) !important; }
 .btn-success { background-color: var(--verde); border-color: var(--verde); }
 .btn-success:hover, .btn-success:focus { background-color: var(--verde-oscuro); border-color: var(--verde-oscuro); }
 .text-success { color: var(--verde) !important; }
-.bg-success { background-color: var(--verde) !important; }
 .card { border-radius: 10px; }
 .producto-img { height: 150px; object-fit: cover; }
 .toast-container { position: fixed; bottom: 1rem; right: 1rem; z-index: 9999; }
 
-/*Tablas*/
+/* ===== Tablas ===== */
 .table thead th { background-color: var(--verde-claro); color: #1b3a22; border-bottom: 0; }
 .table-responsive { border-radius: 10px; }
 
-/*Login / Registro*/
+/* ===== Login / Registro ===== */
 .auth-container { max-width: 440px; margin-top: 80px; }
 .auth-container--wide { max-width: 480px; margin-top: 60px; }
 
-/*Repartidor: entregas*/
+/* ===== Repartidor: entregas ===== */
 .entregas-container { max-width: 900px; }
 .entrega-items { padding-left: 1.1rem; margin-bottom: .5rem; font-size: .9rem; }
 .entrega-card .badge { font-weight: 600; }
 .estado-confirmado { background-color: #cfe2ff; color: #084298; }
+.estado-en-preparacion { background-color: #e2d9f3; color: #432874; }
 .estado-en-camino  { background-color: #fff3cd; color: #664d03; }
 .entrega-card .btn { min-height: 48px; } /* botones cómodos para usar con el pulgar */
 
-/*Foco visible (accesibilidad)*/
+/* ===== Foco visible (accesibilidad) ===== */
 .btn:focus-visible, .form-control:focus-visible, a:focus-visible {
   outline: 3px solid var(--amarillo);
   outline-offset: 2px;
 }
 
-/*Responsive móvil*/
+/* ===== Responsive móvil ===== */
 @media (max-width: 576px) {
   .auth-container, .auth-container--wide { margin-top: 24px; }
   .navbar-brand { font-size: 1rem; }
   .toast-container { left: 1rem; right: 1rem; bottom: .75rem; }
   .producto-img { height: 120px; }
   h4 { font-size: 1.15rem; }
+}
+
+/* ===== Catálogo (catalogo.html): ajustes solo desde CSS, sin tocar el HTML ===== */
+#grid-productos .card-img-top { transition: none; }
+#grid-productos .btn { min-height: 40px; }
+
+@media (max-width: 576px) {
+  /* Barra superior: marca arriba y botones en una segunda fila, sin desbordar */
+  .navbar > .container { row-gap: .5rem; }
+  .navbar > .container > .d-flex { width: 100%; justify-content: flex-end; }
+
+  /* Imagen más baja (el HTML fija 170px en línea, por eso !important) */
+  #grid-productos .card-img-top { height: 130px !important; }
+  #grid-productos .btn { min-height: 44px; }
+
+  /* Filtros de categoría en una sola fila con scroll horizontal */
+  #filtros-categorias { flex-wrap: nowrap !important; overflow-x: auto; padding-bottom: .5rem; }
+  #filtros-categorias .btn { flex: 0 0 auto; white-space: nowrap; }
 }

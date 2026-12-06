@@ -15,7 +15,7 @@
   <div class="container entregas-container">
     <span class="navbar-brand fw-bold"><i class="bi bi-bicycle"></i> Repartidor — Agro Market</span>
     <div class="d-flex align-items-center gap-2">
-      <span id="saludo" class="text-white small d-none d-sm-inline"></span>
+      <span class="text-white small d-none d-sm-inline">Hola, <span id="usuario-nombre"></span></span>
       <button id="btn-salir" class="btn btn-outline-light btn-sm"><i class="bi bi-box-arrow-right"></i> Salir</button>
     </div>
   </div>
@@ -36,41 +36,40 @@
   <div id="vacio" class="card border-0 shadow-sm text-center p-4 d-none">
     <i class="bi bi-inbox fs-1 text-muted"></i>
     <p class="mb-0 mt-2">No tienes entregas pendientes.</p>
-    <p class="text-muted small mb-0">Cuando el administrador te asigne un pedido confirmado, aparecerá aquí.</p>
+    <p class="text-muted small mb-0">Cuando el administrador te asigne un pedido, aparecerá aquí.</p>
   </div>
 
   <div id="lista" class="row g-3"></div>
 </main>
 
-<div class="toast-container">
-  <div id="toast" class="toast align-items-center text-bg-success border-0" role="alert" aria-live="assertive">
-    <div class="d-flex">
-      <div id="toast-msg" class="toast-body"></div>
-      <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Cerrar"></button>
-    </div>
-  </div>
-</div>
-
+<!-- Orden importante: config → modelos → db → auth -->
 <script src="../js/firebase-config.js"></script>
+<script src="../js/modelos.js"></script>
+<script src="../js/db.js"></script>
+<script src="../js/auth.js"></script>
 <script>
 (function () {
-  // Todo va dentro de una función para no chocar con variables globales de firebase-config.js
-  const fs     = firebase.firestore();
-  const fbAuth = firebase.auth();
+  // Estados que el repartidor ve en su lista. "en_preparacion" se incluye para que un pedido
+  // no desaparezca si el administrador lo dejó en ese estado.
+  const ESTADOS_ACTIVOS = ["confirmado", "en_preparacion", "en_camino"];
 
-  const ESTADOS_ACTIVOS = ["confirmado", "en_camino"];
-  const SIGUIENTE = {
-    confirmado: { estado: "en_camino", texto: "Marcar en camino",  icono: "bi-truck",         clase: "btn-warning" },
-    en_camino:  { estado: "entregado", texto: "Marcar entregado",  icono: "bi-check2-circle", clase: "btn-success" }
+  // Acción del botón según el estado actual. "pasos" son las transiciones que se aplican en orden.
+  // El patrón State (modelos.js / db.js) no permite confirmado → en_camino directo, así que desde
+  // "confirmado" se registran dos entradas en el historial: en_preparacion y luego en_camino.
+  const ACCION = {
+    confirmado:     { pasos: ["en_preparacion", "en_camino"], texto: "Recoger y salir", icono: "bi-truck",         clase: "btn-warning" },
+    en_preparacion: { pasos: ["en_camino"],                   texto: "Marcar en camino", icono: "bi-truck",         clase: "btn-warning" },
+    en_camino:      { pasos: ["entregado"],                   texto: "Marcar entregado", icono: "bi-check2-circle", clase: "btn-success" }
   };
-  const ETIQUETA = {
-    confirmado: { texto: "Por recoger", clase: "estado-confirmado" },
-    en_camino:  { texto: "En camino",   clase: "estado-en-camino" }
+  const CLASE_ESTADO = {
+    confirmado: "estado-confirmado",
+    en_preparacion: "estado-en-preparacion",
+    en_camino: "estado-en-camino"
   };
 
   let uidActual = null;
   let desuscribir = null;
-  const notas = {}; // notas escritas pero aún no enviadas (sobreviven a los re-renders en vivo)
+  const notas = {}; // notas escritas y aún no enviadas; sobreviven a los re-renders en vivo
 
   const $ = (id) => document.getElementById(id);
 
@@ -84,38 +83,25 @@
     el.classList.remove("d-none");
   }
 
-  function toast(msg, esError) {
-    const t = $("toast");
-    t.classList.toggle("text-bg-success", !esError);
-    t.classList.toggle("text-bg-danger", !!esError);
-    $("toast-msg").textContent = msg;
-    bootstrap.Toast.getOrCreateInstance(t, { delay: 3500 }).show();
-  }
-
-  function millis(p) {
-    const f = p.fechaCreacion || p.creadoEn || p.fecha;
-    return f && f.toMillis ? f.toMillis() : 0;
-  }
-
   function fechaTexto(p) {
-    const f = p.fechaCreacion || p.creadoEn || p.fecha;
-    return f && f.toDate ? f.toDate().toLocaleString("es-EC", { dateStyle: "medium", timeStyle: "short" }) : "";
+    return p.created_at && p.created_at.toDate
+      ? p.created_at.toDate().toLocaleString("es-EC", { dateStyle: "medium", timeStyle: "short" })
+      : "";
   }
 
   // ---------- Render ----------
   function tarjeta(id, p) {
-    const sig = SIGUIENTE[p.estado];
-    const et  = ETIQUETA[p.estado] || { texto: p.estado, clase: "" };
-    // Campos con varios nombres posibles: ajusta según cómo guarda Caleb el pedido.
-    const cliente = p.clienteNombre || (p.cliente && p.cliente.nombre) || p.nombreCliente || "Cliente";
-    const lugar   = (p.entrega && (p.entrega.direccion || p.entrega.lugar)) || p.direccion || p.lugarEntrega || "—";
-    const items   = p.items || p.productos || [];
-    const total   = p.total != null ? "$" + Number(p.total).toFixed(2) : "—";
-
-    const listaItems = items.length
-      ? "<ul class='entrega-items'>" + items.map(i =>
-          `<li>${esc(i.cantidad ?? "")} × ${esc(i.nombre ?? i.nombreProducto ?? "Producto")}</li>`).join("") + "</ul>"
+    const accion = ACCION[p.estado];
+    const etiqueta = ETIQUETAS_ESTADO[p.estado] || p.estado; // definido en db.js
+    const detalles = p.detalles || [];
+    const listaItems = detalles.length
+      ? "<ul class='entrega-items'>" + detalles.map(i =>
+          `<li>${esc(i.cantidad)} × ${esc(i.nombre || i.producto_nombre || i.nombre_producto || "Producto")}</li>`).join("") + "</ul>"
       : "";
+    const total = "$" + Number(p.total || 0).toFixed(2);
+    const cobro = p.forma_pago === "efectivo"
+      ? `<div class="small fw-bold text-danger mb-1"><i class="bi bi-cash-coin"></i> Cobrar en efectivo: ${esc(total)}</div>`
+      : `<div class="small text-muted mb-1"><i class="bi bi-bank"></i> Pagado por transferencia</div>`;
 
     return `
     <div class="col-12 col-md-6">
@@ -123,21 +109,23 @@
         <div class="card-body d-flex flex-column">
           <div class="d-flex justify-content-between align-items-start mb-2">
             <div>
-              <div class="fw-bold">${esc(cliente)}</div>
-              <div class="text-muted small">Pedido ${esc(id.slice(0, 8))} ${esc(fechaTexto(p))}</div>
+              <div class="fw-bold">${esc(p.cliente_nombre || "Cliente")}</div>
+              <div class="text-muted small">Pedido #${esc(id.slice(0, 6))} ${esc(fechaTexto(p))}</div>
             </div>
-            <span class="badge ${et.clase}">${esc(et.texto)}</span>
+            <span class="badge ${CLASE_ESTADO[p.estado] || ""}">${esc(etiqueta)}</span>
           </div>
-          <div class="small mb-1"><i class="bi bi-geo-alt text-success"></i> ${esc(lugar)}</div>
-          ${p.tiempoEstimado ? `<div class="small mb-1"><i class="bi bi-clock text-success"></i> Tiempo estimado: ${esc(p.tiempoEstimado)}</div>` : ""}
+          <div class="small mb-1"><i class="bi bi-geo-alt text-success"></i> ${esc(p.direccion_entrega || "—")}</div>
+          ${p.tiempo_estimado ? `<div class="small mb-1"><i class="bi bi-clock text-success"></i> Tiempo estimado: ${esc(p.tiempo_estimado)}</div>` : ""}
+          ${p.notas ? `<div class="small mb-1"><i class="bi bi-chat-left-text text-success"></i> ${esc(p.notas)}</div>` : ""}
           ${listaItems}
+          ${cobro}
           <div class="fw-bold text-success mb-3">Total: ${esc(total)}</div>
-          ${sig ? `
+          ${accion ? `
           <div class="mt-auto">
-            <input type="text" class="form-control form-control-sm mb-2 entrega-nota" data-nota="${esc(id)}"
+            <input type="text" class="form-control form-control-sm mb-2" data-nota="${esc(id)}"
                    placeholder="Nota opcional (ej. entregado en la puerta)" maxlength="140" value="${esc(notas[id] || "")}">
-            <button class="btn ${sig.clase} w-100 fw-bold" data-accion="avanzar" data-id="${esc(id)}" data-estado="${esc(p.estado)}">
-              <i class="bi ${sig.icono}"></i> ${sig.texto}
+            <button class="btn ${accion.clase} w-100 fw-bold" data-accion="avanzar" data-id="${esc(id)}" data-estado="${esc(p.estado)}">
+              <i class="bi ${accion.icono}"></i> ${accion.texto}
             </button>
           </div>` : ""}
         </div>
@@ -148,8 +136,10 @@
   function render(docs) {
     $("cargando").classList.add("d-none");
     const pedidos = docs.map(d => ({ id: d.id, p: d.data() }));
-    // En camino primero, luego los más antiguos
-    pedidos.sort((a, b) => (a.p.estado === "en_camino" ? 0 : 1) - (b.p.estado === "en_camino" ? 0 : 1) || millis(a.p) - millis(b.p));
+    // En camino primero; dentro de cada grupo, los más antiguos primero
+    pedidos.sort((a, b) =>
+      (a.p.estado === "en_camino" ? 0 : 1) - (b.p.estado === "en_camino" ? 0 : 1) ||
+      (a.p.created_at?.seconds || 0) - (b.p.created_at?.seconds || 0));
 
     $("vacio").classList.toggle("d-none", pedidos.length > 0);
     $("contador").classList.toggle("d-none", pedidos.length === 0);
@@ -157,37 +147,29 @@
     $("lista").innerHTML = pedidos.map(x => tarjeta(x.id, x.p)).join("");
   }
 
-  // ---------- Cambio de estado (append-only) ----------
+  // valida la transición con el patrón State y agrega la entrada {estado_nuevo, fecha, nota} al arreglo "historial" del pedido
   async function avanzar(id, estadoActual, btn) {
-    const sig = SIGUIENTE[estadoActual];
-    if (!sig) return;
+    const accion = ACCION[estadoActual];
+    if (!accion) return;
     const nota = (notas[id] || "").trim();
-    const ref  = fs.collection("pedidos").doc(id);
     btn.disabled = true;
     try {
-      await fs.runTransaction(async (tx) => {
-        const snap = await tx.get(ref);
-        if (!snap.exists) throw new Error("El pedido ya no existe.");
-        const p = snap.data();
-        if (p.repartidorId !== uidActual) throw new Error("Este pedido ya no está asignado a ti.");
-        if (p.estado !== estadoActual)    throw new Error("El estado del pedido cambió. Revisa tu lista.");
-        tx.update(ref, {
-          estado: sig.estado,
-          // arrayUnion agrega una entrada nueva sin tocar las anteriores
-          historialEstados: firebase.firestore.FieldValue.arrayUnion({
-            estado: sig.estado,
-            fecha:  firebase.firestore.Timestamp.now(), // serverTimestamp() no se permite dentro de arrays
-            nota:   nota
-          })
-        });
-      });
+      const p = await obtenerPedido(id);
+      if (!p) throw new Error("El pedido ya no existe.");
+      if (p.repartidor_id !== uidActual) throw new Error("Este pedido ya no está asignado a ti.");
+      if (p.estado !== estadoActual) throw new Error("El estado del pedido cambió. Revisa tu lista.");
+
+      for (let i = 0; i < accion.pasos.length; i++) {
+        const esUltimo = i === accion.pasos.length - 1;
+        await cambiarEstadoPedido(id, accion.pasos[i], esUltimo ? nota : "Recogido por el repartidor");
+      }
       delete notas[id];
-      toast(sig.estado === "entregado" ? "Pedido marcado como entregado." : "Pedido marcado en camino.");
+      mostrarToast(accion.pasos.includes("entregado") ? "Pedido marcado como entregado." : "Pedido marcado en camino.");
     } catch (e) {
       btn.disabled = false;
-      toast(e.code === "permission-denied"
-        ? "Firestore rechazó el cambio (revisa firestore.rules)."
-        : e.message, true);
+      mostrarToast(e.code === "permission-denied"
+        ? "Firestore rechazó el cambio. Revisa firestore.rules para el rol repartidor."
+        : e.message, "danger");
     }
   }
 
@@ -199,43 +181,31 @@
   $("lista").addEventListener("input", (e) => {
     if (e.target.dataset && e.target.dataset.nota) notas[e.target.dataset.nota] = e.target.value;
   });
-  $("btn-salir").addEventListener("click", async () => {
+  $("btn-salir").addEventListener("click", () => {
+    if (desuscribir) desuscribir(); // evita un error de permisos al cerrar sesión
+    cerrarSesion();                 // definida en auth.js
+  });
+
+  // ---------- Entrada: protegerPagina() llama a iniciarPagina() si el rol es repartidor ----------
+  window.iniciarPagina = function (usuarioObj) {
+    uidActual = usuarioObj.uid;
+    $("usuario-nombre").textContent = usuarioObj.nombre || "repartidor";
+
     if (desuscribir) desuscribir();
-    await fbAuth.signOut();
-    window.location.href = "../login.html";
-  });
+    desuscribir = db.collection("pedidos")
+      .where("repartidor_id", "==", uidActual)
+      .where("estado", "in", ESTADOS_ACTIVOS)
+      .onSnapshot(
+        (qs) => render(qs.docs),
+        (err) => {
+          $("cargando").classList.add("d-none");
+          mostrarError(err.code === "permission-denied"
+            ? "No tienes permiso para leer los pedidos. Pide a Caleb que revise firestore.rules para el rol repartidor."
+            : "Error al cargar las entregas: " + err.message);
+        });
+  };
 
-  // ---------- Protección de la ruta + escucha en tiempo real ----------
-  fbAuth.onAuthStateChanged(async (user) => {
-    if (!user) { window.location.replace("../login.html"); return; }
-    try {
-      const snap  = await fs.collection("usuarios").doc(user.uid).get();
-      const datos = snap.exists ? snap.data() : null;
-      if (!datos || datos.rol !== "repartidor") {
-        window.location.replace("../index.html"); // index.html lo manda a su pantalla según rol
-        return;
-      }
-      uidActual = user.uid;
-      $("saludo").textContent = "Hola, " + (datos.nombre || "repartidor");
-
-      if (desuscribir) desuscribir();
-      desuscribir = fs.collection("pedidos")
-        .where("repartidorId", "==", uidActual)
-        .where("estado", "in", ESTADOS_ACTIVOS)
-        .onSnapshot(
-          (qs) => render(qs.docs),
-          (err) => {
-            $("cargando").classList.add("d-none");
-            mostrarError(err.code === "permission-denied"
-              ? "No tienes permiso para leer los pedidos. Pide a Caleb que revise firestore.rules para el rol repartidor."
-              : "Error al cargar las entregas: " + err.message);
-          }
-        );
-    } catch (e) {
-      $("cargando").classList.add("d-none");
-      mostrarError("No se pudo verificar tu perfil: " + e.message);
-    }
-  });
+  protegerPagina(["repartidor"]);
 })();
 </script>
 </body></html>
