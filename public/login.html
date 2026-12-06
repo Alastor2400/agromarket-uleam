@@ -10,23 +10,23 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <link rel="stylesheet" href="css/style.css">
 </head><body>
-<div class="container" style="max-width:440px;margin-top:80px">
+<div class="container auth-container">
   <div class="card shadow-sm border-0 p-4">
     <div class="text-center mb-4">
       <span style="font-size:3rem">🌱</span>
       <h3 class="fw-bold text-success mt-1">Agro Market ULEAM</h3>
       <p class="text-muted small">Solo correos @uleam.edu.ec</p>
     </div>
-    <div id="error-msg" class="alert alert-danger d-none"></div>
+    <div id="error-msg" class="alert alert-danger d-none" role="alert"></div>
     <div class="mb-3">
-      <label class="form-label">Correo institucional</label>
-      <input type="email" id="correo" class="form-control" placeholder="usuario@uleam.edu.ec">
+      <label class="form-label" for="correo">Correo institucional</label>
+      <input type="email" id="correo" class="form-control" placeholder="usuario@uleam.edu.ec" autocomplete="username">
     </div>
     <div class="mb-3">
-      <label class="form-label">Contraseña</label>
-      <input type="password" id="password" class="form-control">
+      <label class="form-label" for="password">Contraseña</label>
+      <input type="password" id="password" class="form-control" autocomplete="current-password">
     </div>
-    <button class="btn btn-success w-100 fw-bold" onclick="iniciarSesion()">
+    <button id="btn-ingresar" class="btn btn-success w-100 fw-bold" onclick="iniciarSesion()">
       <i class="bi bi-box-arrow-in-right"></i> Ingresar
     </button>
     <hr>
@@ -38,33 +38,55 @@
   <script src="js/modelos.js"></script>
   <script src="js/auth.js"></script>
   <script src="js/db.js"></script>
+  <script src="js/rutas-rol.js"></script>
 <script>
-  // Si ya hay sesión activa, redirigir según rol
+  function mostrarError(msg) {
+    const errEl = document.getElementById("error-msg");
+    errEl.textContent = msg;
+    errEl.classList.remove("d-none");
+  }
+
+  function mensajeDeError(e) {
+    switch (e.code) {
+      case "auth/invalid-email":      return "El correo no tiene un formato válido.";
+      case "auth/user-disabled":      return "Esta cuenta está deshabilitada. Contacta al administrador.";
+      case "auth/too-many-requests":  return "Demasiados intentos. Espera unos minutos e inténtalo de nuevo.";
+      case "auth/network-request-failed": return "Sin conexión. Revisa tu internet.";
+      default:                        return "Correo o contraseña incorrectos.";
+    }
+  }
+
   auth.onAuthStateChanged(async (user) => {
     if (!user) return;
-    const datos = await obtenerUsuario(user.uid);
-    if (!datos) return;
-    if (datos.rol === "administrador") window.location.href = "admin/dashboard.html";
-    else window.location.href = "catalogo.html";
+    try {
+      const ok = await redirigirSegunRol(user.uid);
+      if (!ok) {
+        mostrarError("Tu cuenta no tiene un perfil registrado. Contacta al administrador.");
+        document.getElementById("btn-ingresar").disabled = false;
+      }
+    } catch (e) {
+      mostrarError("No se pudo leer tu perfil: " + e.message);
+      document.getElementById("btn-ingresar").disabled = false;
+    }
   });
 
   async function iniciarSesion() {
     const correo   = document.getElementById("correo").value.trim().toLowerCase();
     const password = document.getElementById("password").value;
-    const errEl    = document.getElementById("error-msg");
-    errEl.classList.add("d-none");
+    const btn      = document.getElementById("btn-ingresar");
+    document.getElementById("error-msg").classList.add("d-none");
 
-    if (!correo.endsWith(DOMINIO)) {
-      errEl.textContent = "Solo se permiten correos " + DOMINIO;
-      errEl.classList.remove("d-none"); return;
-    }
+    if (!correo || !password) return mostrarError("Ingresa tu correo y tu contraseña.");
+    if (!correo.endsWith(DOMINIO)) return mostrarError("Solo se permiten correos " + DOMINIO);
+
+    btn.disabled = true;
     try {
       await auth.signInWithEmailAndPassword(correo, password);
-    } catch(e) {
-      errEl.textContent = "Correo o contraseña incorrectos.";
-      errEl.classList.remove("d-none");
+    } catch (e) {
+      mostrarError(mensajeDeError(e));
+      btn.disabled = false;
     }
   }
-  document.addEventListener("keydown", e => { if(e.key==="Enter") iniciarSesion(); });
+  document.addEventListener("keydown", e => { if (e.key === "Enter") iniciarSesion(); });
 </script>
 </body></html>
