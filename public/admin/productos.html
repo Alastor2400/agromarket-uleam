@@ -168,9 +168,10 @@
   <script src="../js/auth.js"></script>
   <script src="../js/db.js"></script>
 <script>
-  protegerPagina(["administrador"]);
+  protegerPagina(["administrador", "admin"]);
 
   let mapaCategorias = {};
+  let mapaNombresPurosCategorias = {};
   let productosCache = {};
 
   function obtenerStock(producto) {
@@ -178,7 +179,7 @@
   }
 
   function obtenerImagenProducto(producto) {
-    return producto.imagen_url || producto.imagenUrl || "";
+    return producto.imagen_url || producto.imagenUrl || producto.imagen || "";
   }
 
   function formatearEtiquetaCategoria(categoria) {
@@ -189,10 +190,12 @@
   async function cargarSelectCategorias() {
     const categorias = await listarCategorias();
     mapaCategorias = {};
+    mapaNombresPurosCategorias = {};
     const opciones = categorias
       .map((categoria) => {
         const etiqueta = formatearEtiquetaCategoria(categoria);
         mapaCategorias[categoria.id] = etiqueta;
+        mapaNombresPurosCategorias[categoria.id] = (categoria.nombre || "").trim();
         return `<option value="${categoria.id}">${etiqueta}</option>`;
       })
       .join("");
@@ -215,8 +218,8 @@
   function renderizarFilaProducto(producto) {
     const imgUrl = obtenerImagenProducto(producto);
     const nombreCategoria = producto.categoria_id
-      ? (mapaCategorias[producto.categoria_id] || "—")
-      : "—";
+      ? (mapaCategorias[producto.categoria_id] || producto.categoria || "—")
+      : (producto.categoria || "—");
     const stock = obtenerStock(producto);
     const claseStock = stock <= 0 ? "text-danger fw-bold" : "";
     const badgeColor = producto.activo ? "success" : "secondary";
@@ -289,15 +292,18 @@
     const nombre = document.getElementById("np-nombre").value.trim();
     const precio = parseFloat(document.getElementById("np-precio").value) || 0;
     const imagen = document.getElementById("np-imagen").value.trim();
+    const categoriaId = document.getElementById("np-categoria").value;
 
     return {
       nombre,
-      categoria_id: document.getElementById("np-categoria").value,
+      categoria_id: categoriaId,
+      categoria: categoriaId ? (mapaNombresPurosCategorias[categoriaId] || "General") : "General",
       precio,
       unidad: document.getElementById("np-unidad").value,
       descripcion: document.getElementById("np-desc").value.trim(),
       stock_actual: parseInt(document.getElementById("np-stock").value, 10) || 0,
-      imagen_url: imagen || null
+      imagen_url: imagen || null,
+      imagenUrl: imagen || null
     };
   }
 
@@ -344,15 +350,19 @@
 
   function leerDatosEdicionProducto() {
     const imagen = document.getElementById("ep-imagen").value.trim();
+    const categoriaId = document.getElementById("ep-categoria").value;
+
     return {
       id: document.getElementById("ep-id").value,
       nombre: document.getElementById("ep-nombre").value.trim(),
-      categoria_id: document.getElementById("ep-categoria").value,
+      categoria_id: categoriaId,
+      categoria: categoriaId ? (mapaNombresPurosCategorias[categoriaId] || "General") : "General",
       precio: parseFloat(document.getElementById("ep-precio").value) || 0,
       unidad: document.getElementById("ep-unidad").value,
       stock_actual: parseInt(document.getElementById("ep-stock").value, 10) || 0,
       activo: document.getElementById("ep-activo").value === "true",
       imagen_url: imagen || null,
+      imagenUrl: imagen || null,
       descripcion: document.getElementById("ep-desc").value.trim()
     };
   }

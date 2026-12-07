@@ -84,6 +84,7 @@
 
   <script>
     let todosLosProductos = [];
+    let mapaCategorias = {};
     let categoriaActual = "Todas";
 
     auth.onAuthStateChanged(async (user) => {
@@ -104,15 +105,22 @@
       const snap = await db.collection("categorias").get();
       const contenedor = document.getElementById("filtros-categorias");
       const vistas = new Set();
+      mapaCategorias = {};
 
       snap.forEach(doc => {
-        const nombre = doc.data().nombre;
-        if (!nombre || vistas.has(nombre)) return;
+        const data = doc.data();
+        if (data.activa === false) return;
+        const nombre = (data.nombre || "").trim();
+        if (!nombre) return;
+
+        mapaCategorias[doc.id] = nombre;
+
+        if (vistas.has(nombre)) return;
         vistas.add(nombre);
 
         const btn = document.createElement("button");
         btn.className = "btn btn-outline-success btn-sm";
-        btn.textContent = nombre;
+        btn.textContent = data.icono ? `${data.icono} ${nombre}` : nombre;
         btn.onclick = () => seleccionarCategoria(nombre, btn);
         contenedor.appendChild(btn);
       });
@@ -142,10 +150,25 @@
       return Number(p.stock_actual ?? p.stock ?? 0);
     }
 
+    function obtenerNombreCategoriaProducto(p) {
+      if (p.categoria && typeof p.categoria === "string" && p.categoria !== "General") {
+        return p.categoria.trim();
+      }
+      if (p.categoria_id && mapaCategorias[p.categoria_id]) {
+        return mapaCategorias[p.categoria_id];
+      }
+      return p.categoria || "General";
+    }
+
+    function obtenerImagenProducto(p) {
+      return p.imagen_url || p.imagenUrl || p.imagen || "https://images.unsplash.com/photo-1542838132-92c53300491e?w=400";
+    }
+
     function filtrarProductos() {
       const texto = document.getElementById("buscador").value.toLowerCase().trim();
       const filtrados = todosLosProductos.filter(p => {
-        const coincideCat = categoriaActual === "Todas" || (p.categoria || "General") === categoriaActual;
+        const catProducto = obtenerNombreCategoriaProducto(p);
+        const coincideCat = categoriaActual === "Todas" || catProducto.toLowerCase() === categoriaActual.toLowerCase();
         const coincideTexto = p.nombre.toLowerCase().includes(texto) || (p.descripcion || "").toLowerCase().includes(texto);
         return coincideCat && coincideTexto;
       });
@@ -155,22 +178,25 @@
     function renderizarProductos(lista) {
       const grid = document.getElementById("grid-productos");
       if (lista.length === 0) {
-        grid.innerHTML = `<div class="col-12 text-center py-5 text-muted">No se encontraron productos disponibles.</div>`;
+        grid.innerHTML = `<div class="col-12 text-center py-5 text-muted">No se encontraron productos disponibles en esta categoría.</div>`;
         return;
       }
 
       grid.innerHTML = lista.map(p => {
         const stock = obtenerStockProducto(p);
         const sinStock = stock <= 0;
-        const imgUrl = p.imagenUrl || p.imagen || "https://images.unsplash.com/photo-1542838132-92c53300491e?w=400";
+        const imgUrl = obtenerImagenProducto(p);
+        const catNombre = obtenerNombreCategoriaProducto(p);
 
         return `
           <div class="col-sm-6 col-md-4 col-lg-3">
             <div class="card border-0 shadow-sm h-100">
-              <img src="${imgUrl}" class="card-img-top" alt="${p.nombre}" style="height: 170px; object-fit: cover;">
+              <img src="${imgUrl}" class="card-img-top" alt="${p.nombre}"
+                onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1542838132-92c53300491e?w=400';"
+                style="height: 170px; object-fit: cover;">
               <div class="card-body d-flex flex-column justify-content-between">
                 <div>
-                  <span class="badge bg-light text-success border mb-2">${p.categoria || "General"}</span>
+                  <span class="badge bg-light text-success border mb-2">${catNombre}</span>
                   <h6 class="fw-bold mb-1">${p.nombre}</h6>
                   <p class="small text-muted mb-2">${p.descripcion || "Producto fresco seleccionado"}</p>
                 </div>
@@ -220,7 +246,7 @@
           precio: Number(prod.precio),
           unidad: prod.unidad || "und",
           stock: stockReal,
-          imagenUrl: prod.imagenUrl || prod.imagen || "https://images.unsplash.com/photo-1542838132-92c53300491e?w=400",
+          imagenUrl: obtenerImagenProducto(prod),
           cantidad: 1
         });
       }

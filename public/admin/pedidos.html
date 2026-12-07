@@ -60,7 +60,7 @@
       <input type="hidden" id="mp-estado-actual">
 
       <div class="row g-3 mb-3">
-        <div class="col-md-6">
+        <div class="col-md-4">
           <div class="border rounded p-3 bg-light h-100">
             <div class="fw-bold mb-1">Información del Cliente y Entrega</div>
             <div class="small" id="mp-cliente"></div>
@@ -69,10 +69,16 @@
             <div class="small fw-bold text-success mt-1" id="mp-total"></div>
           </div>
         </div>
-        <div class="col-md-6">
+        <div class="col-md-4">
           <div class="border rounded p-3 bg-light h-100">
             <div class="fw-bold mb-1">Comprobante de Pago</div>
             <div id="mp-comprobante" class="small text-muted">Sin comprobante adjunto.</div>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="border rounded p-3 bg-light h-100">
+            <div class="fw-bold mb-1">Evidencia de Entrega</div>
+            <div id="mp-evidencia" class="small text-muted">Sin foto de entrega aún.</div>
           </div>
         </div>
       </div>
@@ -118,6 +124,24 @@
   </div></div>
 </div>
 
+<!-- Modal Visor de Imagen (Comprobante o Evidencia de Entrega) -->
+<div class="modal fade" id="modalComprobante" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content">
+      <div class="modal-header bg-dark text-white">
+        <h6 class="modal-title" id="mc-img-titulo">Imagen del Pedido</h6>
+        <button class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body text-center bg-light p-3">
+        <img id="mc-img-visor" src="" alt="Imagen ampliada" class="img-fluid rounded shadow-sm" style="max-height: 75vh;">
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
   <script src="../js/firebase-config.js"></script>
   <script src="../js/modelos.js"></script>
   <script src="../js/auth.js"></script>
@@ -138,6 +162,20 @@
   let pedidosCache = {};
   let mapaRepartidores = {};
   let desuscribirPedidos = null;
+
+  function abrirVisorImagen(pedidoId, tipo = "comprobante") {
+    const pedido = pedidosCache[pedidoId];
+    if (!pedido) return;
+    const url = tipo === "evidencia"
+      ? (pedido.evidenciaEntregaUrl || pedido.evidencia_entrega_url || "")
+      : obtenerPagoInfo(pedido).comprobanteUrl;
+    if (!url) return;
+
+    const titulo = tipo === "evidencia" ? "Evidencia de Entrega" : "Comprobante de Pago";
+    document.getElementById("mc-img-titulo").textContent = `${titulo} — Pedido #${pedido.id.slice(0, 6).toUpperCase()}`;
+    document.getElementById("mc-img-visor").src = url;
+    new bootstrap.Modal(document.getElementById("modalComprobante")).show();
+  }
 
   function obtenerFechaPedido(pedido) {
     const raw = pedido.creadoEn || pedido.created_at;
@@ -255,10 +293,14 @@
 
   function renderizarFilaPedido(pedido) {
     const { metodo, comprobanteUrl } = obtenerPagoInfo(pedido);
+    const evidenciaUrl = pedido.evidenciaEntregaUrl || pedido.evidencia_entrega_url || "";
     const fecha = obtenerFechaPedido(pedido);
     const badgeColor = COLOR_ESTADO[pedido.estado] || "secondary";
     const enlaceComprobante = comprobanteUrl
-      ? `<div><a href="${comprobanteUrl}" target="_blank" rel="noopener" class="small text-success">Ver comprobante</a></div>`
+      ? `<div><button type="button" class="btn btn-link btn-sm p-0 text-success text-decoration-underline" onclick="abrirVisorImagen('${pedido.id}', 'comprobante')">Ver comprobante</button></div>`
+      : "";
+    const enlaceEvidencia = evidenciaUrl
+      ? `<div><button type="button" class="btn btn-link btn-sm p-0 text-primary text-decoration-underline" onclick="abrirVisorImagen('${pedido.id}', 'evidencia')">Foto entrega</button></div>`
       : "";
 
     return `<tr>
@@ -270,7 +312,10 @@
       </td>
       <td><small>${obtenerNombreRepartidor(pedido)}</small></td>
       <td class="fw-bold text-success">${fmt(pedido.total || 0)}</td>
-      <td><span class="badge bg-${badgeColor}">${formatearEtiquetaEstado(pedido.estado)}</span></td>
+      <td>
+        <span class="badge bg-${badgeColor}">${formatearEtiquetaEstado(pedido.estado)}</span>
+        ${enlaceEvidencia}
+      </td>
       <td><small>${fecha ? fecha.toLocaleDateString("es-EC") : "—"}</small></td>
       <td class="text-end">
         <button class="btn btn-sm btn-outline-success" onclick="abrirModalPedido('${pedido.id}')">
@@ -330,21 +375,21 @@
     );
   }
 
-  function renderizarComprobanteModal(comprobanteUrl) {
-    const contenedor = document.getElementById("mp-comprobante");
-    if (!comprobanteUrl) {
-      contenedor.innerHTML = `<span class="text-muted">Sin comprobante adjunto.</span>`;
+  function renderizarBloqueImagenModal(contenedorId, pedidoId, tipo, url, textoVacio, textoBoton) {
+    const contenedor = document.getElementById(contenedorId);
+    if (!url) {
+      contenedor.innerHTML = `<span class="text-muted">${textoVacio}</span>`;
       return;
     }
 
     contenedor.innerHTML = `
-      <a href="${comprobanteUrl}" target="_blank" rel="noopener" class="d-inline-block mb-2">
-        <img src="${comprobanteUrl}" alt="Comprobante" style="max-height:110px;border-radius:6px;border:1px solid #ddd;">
-      </a>
+      <div class="mb-2" style="cursor:pointer;" onclick="abrirVisorImagen('${pedidoId}', '${tipo}')">
+        <img src="${url}" alt="${textoBoton}" style="max-height:105px;border-radius:6px;border:1px solid #ddd;">
+      </div>
       <div>
-        <a href="${comprobanteUrl}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-success">
-          Abrir comprobante
-        </a>
+        <button type="button" class="btn btn-sm btn-outline-success" onclick="abrirVisorImagen('${pedidoId}', '${tipo}')">
+          <i class="bi bi-zoom-in"></i> ${textoBoton}
+        </button>
       </div>`;
   }
 
@@ -400,6 +445,7 @@
 
     const estadoActual = pedido.estado || "pendiente";
     const { metodo, comprobanteUrl } = obtenerPagoInfo(pedido);
+    const evidenciaUrl = pedido.evidenciaEntregaUrl || pedido.evidencia_entrega_url || "";
 
     document.getElementById("mp-id").value = pedido.id;
     document.getElementById("mp-estado-actual").value = estadoActual;
@@ -409,7 +455,8 @@
     document.getElementById("mp-pago").textContent = `Pago: ${metodo}`;
     document.getElementById("mp-total").textContent = `Total: ${fmt(pedido.total || 0)}`;
 
-    renderizarComprobanteModal(comprobanteUrl);
+    renderizarBloqueImagenModal("mp-comprobante", pedido.id, "comprobante", comprobanteUrl, "Sin comprobante adjunto.", "Ampliar comprobante");
+    renderizarBloqueImagenModal("mp-evidencia", pedido.id, "evidencia", evidenciaUrl, "Sin foto de entrega aún.", "Ampliar evidencia");
     renderizarItemsModal(obtenerItemsPedido(pedido));
     poblarSelectorEstados(estadoActual);
 
