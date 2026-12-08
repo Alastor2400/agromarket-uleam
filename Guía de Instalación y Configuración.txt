@@ -1,0 +1,74 @@
+Guía de Instalación y Configuración — AgroMarket ULEAM
+
+Sigue estos pasos en orden para instalar y ejecutar el proyecto desde cero conectándolo a un proyecto nuevo y vacío de Firebase.
+
+
+Paso 1: Crear y configurar el proyecto en Firebase
+
+Ingresa a Firebase Console y haz clic en Agregar proyecto.
+
+En el menú lateral izquierdo, activa los siguientes servicios:
+
+Compilación → Authentication: Haz clic en Comenzar y habilita el proveedor Correo electrónico/contraseña.
+
+Compilación → Firestore Database: Haz clic en Crear base de datos, elige la ubicación más cercana y selecciona Comenzar en modo de producción.
+
+Ve a Configuración del proyecto (ícono de engranaje ⚙️) → sección Tus apps → haz clic en el ícono Web </>, registra la app y copia el bloque firebaseConfig.
+
+
+Paso 2: Clonar el repositorio y vincular Firebase
+
+Abre una terminal en tu computadora y ejecuta:
+
+git clone https://github.com/Alastor2400/agromarket-uleam
+cd agromarket-base
+npm install -g firebase-tools
+firebase login
+firebase use --add
+
+
+Nota: Al ejecutar firebase use --add, selecciona el proyecto nuevo que creaste en el Paso 1 y escríbele el alias default.
+
+Paso 3: Conectar las credenciales y reglas de seguridad
+
+Abre el archivo public/js/firebase-config.js y reemplaza el objeto firebaseConfig con las credenciales que copiaste en el Paso 1.
+
+Sube las reglas de seguridad de la base de datos ejecutando en la terminal:
+
+firebase deploy --only firestore:rules
+
+
+Paso 4: Ejecutar la aplicación
+
+Abre una terminal en tu computadora y ejecuta el sistema:
+
+
+firebase serve --only hosting
+
+
+Abre en tu navegador: http://localhost:5000
+
+
+Paso 5: Configuración inicial de datos (Primer uso)
+
+Como la base de datos nueva inicia vacía, realiza esta configuración una única vez:
+
+Crear el primer Administrador:
+
+Abre la web, ve a Registrarse (registro.html) y crea una cuenta con correo institucional (@uleam.edu.ec).
+
+Entra a Firebase Console → Firestore Database → colección usuarios, abre el documento recién creado y cambia el campo rol de "cliente" a "administrador".
+
+Poblar el sistema desde el Panel Admin:
+
+Vuelve a la aplicación web y presiona el atajo Ctrl + Shift + A (o ingresa a /admin/dashboard.html).
+
+Crea:
+
+Categorías (ej. Verduras, Frutas, Lácteos).
+
+Zonas de Delivery con sus respectivas tarifas (ej. Facultad de Ingeniería — $0.50).
+
+Productos con precio, imagen y stock inicial mayor a 0.
+
+Cuenta de Repartidor desde la pestaña Usuarios (rol: "repartidor").
