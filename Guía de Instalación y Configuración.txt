@@ -106,6 +106,13 @@ git clone https://github.com/Alastor2400/agromarket-uleam
 cd agromarket-base
 )
 
+firebase logout
+firebase login
+firebase use TU_PROJECT_ID --alias default
+
+git config --global user.name "Tu Nombre de Usuario"
+git config --global user.email "tu_correo@ejemplo.com"
+
 Crear repositorio y subir el proyecto
 En GitHub, hacer clic en el botón "+" → "New repository"
 
@@ -127,13 +134,29 @@ En la terminal de VS Code (dentro de la carpeta del proyecto):
 
  Ejecutar la aplicación
 
-Abre una terminal en tu computadora y ejecuta el sistema:
+Inicia sesión en Render Dashboard usando tu cuenta de GitHub
+Haz clic en New + (arriba a la derecha) y selecciona Static Site.
+copiar la url del repositrio de robert
 
+Completa los campos de configuración exactamente así:
 
-firebase serve --only hosting
+Name: agromarket-uleam (o el nombre que prefieras para tu URL .onrender.com).
 
+Branch: main
 
-Abre en tu navegador: http://localhost:5000
+Root Directory: (déjalo vacío)
+
+Build Command: (déjalo vacío, no requiere compilación)
+
+Publish Directory: public
+
+Haz clic en Create Static Site y espera alrededor de 1 minuto hasta que el estado cambie a Live.
+
+Entra a Firebase Console y abre tu proyecto de Firebase.
+
+Ve a Compilación → Authentication → Configuración (Settings) → Dominios autorizados (Authorized domains).
+
+Haz clic en Agregar dominio, pega el dominio generado por Render sin https:// ni barras (ejemplo: agromarket-uleam.onrender.com) y guarda.
 
 
 Paso 5: Configuración inicial de datos (Primer uso)
